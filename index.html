@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fable Playground — a neural network, from scratch</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page:        #f9f9f7;
+    --surface:     #fcfcfb;
+    --ink:         #0b0b0b;
+    --ink-2:       #52514e;
+    --muted:       #898781;
+    --grid:        #e1e0d9;
+    --baseline:    #c3c2b7;
+    --ring:        rgba(11,11,11,0.10);
+    --class-a:     #2a78d6;   /* diverging cool pole */
+    --class-b:     #e34948;   /* diverging warm pole */
+    --accent:      #2a78d6;
+    --btn-bg:      #f0efec;
+    --btn-bg-hover:#e6e5e0;
+    --good:        #006300;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page:        #0d0d0d;
+      --surface:     #1a1a19;
+      --ink:         #ffffff;
+      --ink-2:       #c3c2b7;
+      --muted:       #898781;
+      --grid:        #2c2c2a;
+      --baseline:    #383835;
+      --ring:        rgba(255,255,255,0.10);
+      --class-a:     #3987e5;
+      --class-b:     #e66767;
+      --accent:      #3987e5;
+      --btn-bg:      #262625;
+      --btn-bg-hover:#31312f;
+      --good:        #0ca30c;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page:        #0d0d0d;
+    --surface:     #1a1a19;
+    --ink:         #ffffff;
+    --ink-2:       #c3c2b7;
+    --muted:       #898781;
+    --grid:        #2c2c2a;
+    --baseline:    #383835;
+    --ring:        rgba(255,255,255,0.10);
+    --class-a:     #3987e5;
+    --class-b:     #e66767;
+    --accent:      #3987e5;
+    --btn-bg:      #262625;
+    --btn-bg-hover:#31312f;
+    --good:        #0ca30c;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 28px 20px 48px; }
+
+  header { display: flex; flex-direction: column; gap: 6px; margin-bottom: 24px; }
+  .eyebrow {
+    font: 600 11px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
+  }
+  h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
+  .sub { margin: 0; color: var(--ink-2); max-width: 62ch; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 250px minmax(0, 1fr) 260px;
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: 10px;
+    padding: 16px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .panel h2 {
+    margin: 0;
+    font: 600 11px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted);
+  }
+  .group { display: flex; flex-direction: column; gap: 8px; }
+  .group > label { font-size: 13px; color: var(--ink-2); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  button {
+    font: inherit; color: var(--ink);
+    background: var(--btn-bg);
+    border: 1px solid var(--ring);
+    border-radius: 7px;
+    padding: 5px 11px;
+    cursor: pointer;
+  }
+  button:hover { background: var(--btn-bg-hover); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.on { background: var(--ink); color: var(--page); border-color: var(--ink); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); }
+  button.small { padding: 2px 9px; font-size: 13px; }
+
+  select, input[type=range] { font: inherit; width: 100%; accent-color: var(--accent); }
+  select {
+    background: var(--btn-bg); color: var(--ink);
+    border: 1px solid var(--ring); border-radius: 7px; padding: 5px 8px;
+  }
+
+  .arch-row { display: flex; align-items: center; gap: 8px; }
+  .arch-row .n {
+    min-width: 30px; text-align: center;
+    font: 600 14px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .arch-note { font-size: 12px; color: var(--muted); }
+
+  .stage { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .canvas-card {
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: 10px;
+    padding: 12px;
+  }
+  #board { display: block; width: 100%; aspect-ratio: 1; border-radius: 6px; cursor: crosshair; touch-action: manipulation; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 13px; color: var(--ink-2); padding: 2px 4px 0; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--ring); }
+  .dot.a { background: var(--class-a); }
+  .dot.b { background: var(--class-b); }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stat {
+    background: var(--surface); border: 1px solid var(--ring); border-radius: 10px;
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .stat .k {
+    font: 600 10px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted);
+  }
+  .stat .v {
+    font: 600 20px/1.2 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat .v.good { color: var(--good); }
+
+  .chart-wrap { position: relative; }
+  #losschart, #netviz { display: block; width: 100%; border-radius: 6px; }
+  #losschart { height: 110px; cursor: crosshair; }
+  #netviz { height: 190px; }
+  .tooltip {
+    position: absolute; pointer-events: none; display: none;
+    background: var(--ink); color: var(--page);
+    font: 12px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    padding: 4px 8px; border-radius: 6px; white-space: nowrap;
+    transform: translate(-50%, -130%);
+  }
+
+  footer { margin-top: 26px; font-size: 13px; color: var(--muted); max-width: 72ch; }
+  footer code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Fable Playground · zero libraries</span>
+    <h1>A neural network, trained live in your browser</h1>
+    <p class="sub">Everything on this page — forward pass, backpropagation, gradient descent, the
+    decision boundary you watch it learn — is written from scratch in plain JavaScript. Pick a
+    pattern, press Train, or click the board to teach it your own.</p>
+  </header>
+
+  <div class="layout">
+    <!-- ============ controls ============ -->
+    <div class="panel">
+      <h2>Data</h2>
+      <div class="group">
+        <div class="chips" id="datasets"></div>
+      </div>
+      <div class="group">
+        <label for="noise">Noise <span id="noiseval" class="arch-note">0.6</span></label>
+        <input id="noise" type="range" min="0" max="2" step="0.1" value="0.6">
+      </div>
+      <div class="group">
+        <label>Click the board to add points as</label>
+        <div class="chips">
+          <button id="paintA" class="small on" type="button"><span class="dot a"></span>Class A</button>
+          <button id="paintB" class="small" type="button"><span class="dot b"></span>Class B</button>
+        </div>
+      </div>
+
+      <h2>Network</h2>
+      <div class="group" id="archlist"></div>
+      <div class="chips">
+        <button id="addlayer" class="small" type="button">+ layer</button>
+        <button id="droplayer" class="small" type="button">− layer</button>
+      </div>
+      <div class="arch-note" id="archnote"></div>
+      <div class="group">
+        <label for="act">Activation</label>
+        <select id="act">
+          <option value="tanh" selected>tanh</option>
+          <option value="relu">ReLU</option>
+          <option value="sigmoid">sigmoid</option>
+        </select>
+      </div>
+      <div class="group">
+        <label for="lr">Learning rate</label>
+        <select id="lr">
+          <option>0.003</option><option>0.01</option><option selected>0.03</option>
+          <option>0.1</option><option>0.3</option>
+        </select>
+      </div>
+
+      <h2>Run</h2>
+      <div class="chips">
+        <button id="train" class="primary" type="button">Train</button>
+        <button id="step" type="button">Step</button>
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </div>
+
+    <!-- ============ board ============ -->
+    <div class="stage">
+      <div class="canvas-card">
+        <canvas id="board"></canvas>
+        <div class="legend">
+          <span><span class="dot a"></span>Class A</span>
+          <span><span class="dot b"></span>Class B</span>
+          <span>Background tint = the model's current prediction</span>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="k">Epochs</span><span class="v" id="s-epoch">0</span></div>
+        <div class="stat"><span class="k">Loss</span><span class="v" id="s-loss">—</span></div>
+        <div class="stat"><span class="k">Accuracy</span><span class="v" id="s-acc">—</span></div>
+      </div>
+    </div>
+
+    <!-- ============ readouts ============ -->
+    <div class="panel">
+      <h2>Training loss</h2>
+      <div class="chart-wrap">
+        <canvas id="losschart"></canvas>
+        <div class="tooltip" id="losstip"></div>
+      </div>
+      <h2>The network itself</h2>
+      <canvas id="netviz"></canvas>
+      <div class="arch-note">Line width is the weight's magnitude; <span style="color:var(--class-a)">blue</span> is
+      positive, <span style="color:var(--class-b)">red</span> is negative. Watch the weights settle as it learns.</div>
+    </div>
+  </div>
+
+  <footer>
+    <p>No frameworks, no ML libraries, no build step — one HTML file. The model is a multilayer
+    perceptron over inputs <code>(x, y)</code> with a sigmoid output, trained by minibatch SGD on
+    binary cross-entropy. The spiral is the hard one: give it a couple of hidden layers and a
+    minute of patience.</p>
+  </footer>
+</div>
+
+<script>
+'use strict';
+/* ================= utilities ================= */
+const $ = id => document.getElementById(id);
+const DOMAIN = 6;                       // board spans [-6, 6] in both axes
+let spare = null;
+function randn() {                      // Box–Muller
+  if (spare !== null) { const v = spare; spare = null; return v; }
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  const r = Math.sqrt(-2 * Math.log(u)), t = 2 * Math.PI * v;
+  spare = r * Math.sin(t);
+  return r * Math.cos(t);
+}
+function cssColor(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+function hexToRgb(hex) {
+  const h = hex.replace('#', '');
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+
+/* ================= datasets ================= */
+const N_PER_CLASS = 110;
+const GENERATORS = {
+  Circle(noise) {
+    const pts = [];
+    for (let i = 0; i < N_PER_CLASS; i++) {
+      const t = Math.random() * 2 * Math.PI, r = Math.random() * 2;
+      pts.push({ x: r * Math.cos(t) + randn() * noise * .4, y: r * Math.sin(t) + randn() * noise * .4, label: 0 });
+      const t2 = Math.random() * 2 * Math.PI, r2 = 3.4 + Math.random() * 1.4;
+      pts.push({ x: r2 * Math.cos(t2) + randn() * noise * .4, y: r2 * Math.sin(t2) + randn() * noise * .4, label: 1 });
+    }
+    return pts;
+  },
+  XOR(noise) {
+    const pts = [];
+    for (let i = 0; i < 2 * N_PER_CLASS; i++) {
+      let x = (Math.random() * 2 - 1) * 5, y = (Math.random() * 2 - 1) * 5;
+      x += x > 0 ? 0.4 : -0.4; y += y > 0 ? 0.4 : -0.4;
+      const label = (x > 0) === (y > 0) ? 0 : 1;
+      pts.push({ x: x + randn() * noise * .35, y: y + randn() * noise * .35, label });
+    }
+    return pts;
+  },
+  Spiral(noise) {
+    const pts = [];
+    for (let i = 0; i < N_PER_CLASS; i++) {
+      const f = i / N_PER_CLASS, r = f * 5, t = 1.75 * f * 2 * Math.PI;
+      pts.push({ x: r * Math.sin(t) + randn() * noise * .25, y: r * Math.cos(t) + randn() * noise * .25, label: 0 });
+      pts.push({ x: r * Math.sin(t + Math.PI) + randn() * noise * .25, y: r * Math.cos(t + Math.PI) + randn() * noise * .25, label: 1 });
+    }
+    return pts;
+  },
+  Moons(noise) {
+    const pts = [];
+    for (let i = 0; i < N_PER_CLASS; i++) {
+      const t = Math.random() * Math.PI;
+      pts.push({ x: 3.2 * Math.cos(t) - 1.4 + randn() * noise * .35, y: 3.2 * Math.sin(t) - 1.2 + randn() * noise * .35, label: 0 });
+      pts.push({ x: 3.2 * Math.cos(t + Math.PI) + 1.4 + randn() * noise * .35, y: 3.2 * Math.sin(t + Math.PI) + 1.2 + randn() * noise * .35, label: 1 });
+    }
+    return pts;
+  },
+  Blobs(noise) {
+    const pts = [];
+    for (let i = 0; i < N_PER_CLASS; i++) {
+      pts.push({ x: -2.4 + randn() * (0.8 + noise * .5), y: -2.0 + randn() * (0.8 + noise * .5), label: 0 });
+      pts.push({ x:  2.4 + randn() * (0.8 + noise * .5), y:  2.0 + randn() * (0.8 + noise * .5), label: 1 });
+    }
+    return pts;
+  },
+  Draw() { return []; }
+};
+
+/* ================= the network ================= */
+const ACT = {
+  tanh:    { f: Math.tanh,                       df: a => 1 - a * a },
+  relu:    { f: z => z > 0 ? z : 0,              df: a => a > 0 ? 1 : 0 },
+  sigmoid: { f: z => 1 / (1 + Math.exp(-z)),     df: a => a * (1 - a) }
+};
+
+class MLP {
+  constructor(hidden, actName) {
+    this.act = ACT[actName];
+    this.sizes = [2, ...hidden, 1];
+    // W[l][j][i]: weight into neuron j of layer l+1 from neuron i of layer l
+    this.W = []; this.b = [];
+    for (let l = 0; l < this.sizes.length - 1; l++) {
+      const fanIn = this.sizes[l];
+      const scale = actName === 'relu' ? Math.sqrt(2 / fanIn) : Math.sqrt(1 / fanIn);
+      this.W.push(Array.from({ length: this.sizes[l + 1] },
+        () => Array.from({ length: fanIn }, () => randn() * scale)));
+      this.b.push(new Array(this.sizes[l + 1]).fill(0));
+    }
+  }
+  // returns activations for every layer; last layer is sigmoid (probability of class B)
+  forward(x, y) {
+    const A = [[x / 3, y / 3]];                 // scale inputs roughly into [-2, 2]
+    const L = this.W.length;
+    for (let l = 0; l < L; l++) {
+      const prev = A[l], out = new Array(this.sizes[l + 1]);
+      for (let j = 0; j < out.length; j++) {
+        let z = this.b[l][j];
+        const w = this.W[l][j];
+        for (let i = 0; i < prev.length; i++) z += w[i] * prev[i];
+        out[j] = (l === L - 1) ? 1 / (1 + Math.exp(-z)) : this.act.f(z);
+      }
+      A.push(out);
+    }
+    return A;
+  }
+  predict(x, y) { return this.forward(x, y)[this.sizes.length - 1][0]; }
+
+  trainBatch(batch, lr) {
+    const L = this.W.length;
+    const gW = this.W.map(layer => layer.map(row => new Array(row.length).fill(0)));
+    const gb = this.b.map(row => new Array(row.length).fill(0));
+    for (const p of batch) {
+      const A = this.forward(p.x, p.y);
+      // output delta for sigmoid + binary cross-entropy: (p̂ − y)
+      let delta = [A[L][0] - p.label];
+      for (let l = L - 1; l >= 0; l--) {
+        const prev = A[l];
+        for (let j = 0; j < delta.length; j++) {
+          gb[l][j] += delta[j];
+          const g = gW[l][j];
+          for (let i = 0; i < prev.length; i++) g[i] += delta[j] * prev[i];
+        }
+        if (l > 0) {
+          const next = new Array(prev.length).fill(0);
+          for (let i = 0; i < prev.length; i++) {
+            let s = 0;
+            for (let j = 0; j < delta.length; j++) s += this.W[l][j][i] * delta[j];
+            next[i] = s * this.act.df(prev[i]);
+          }
+          delta = next;
+        }
+      }
+    }
+    const k = lr / batch.length;
+    for (let l = 0; l < L; l++)
+      for (let j = 0; j < this.W[l].length; j++) {
+        this.b[l][j] -= k * gb[l][j];
+        for (let i = 0; i < this.W[l][j].length; i++) this.W[l][j][i] -= k * gW[l][j][i];
+      }
+  }
+  evaluate(pts) {
+    if (!pts.length) return { loss: NaN, acc: NaN };
+    let loss = 0, hits = 0;
+    for (const p of pts) {
+      const q = Math.min(1 - 1e-7, Math.max(1e-7, this.predict(p.x, p.y)));
+      loss += -(p.label * Math.log(q) + (1 - p.label) * Math.log(1 - q));
+      hits += (q > 0.5 ? 1 : 0) === p.label ? 1 : 0;
+    }
+    return { loss: loss / pts.length, acc: hits / pts.length };
+  }
+}
+
+/* ================= app state ================= */
+const state = {
+  dataset: 'Circle',
+  noise: 0.6,
+  hidden: [8, 8],
+  actName: 'tanh',
+  points: [],
+  net: null,
+  running: false,
+  epoch: 0,
+  paintClass: 0,
+  history: [],        // { epoch, loss }
+  historyStride: 1
+};
+
+function rebuildNet() {
+  state.net = new MLP(state.hidden, state.actName);
+  state.epoch = 0;
+  state.history = [];
+  state.historyStride = 1;
+}
+function regenData() {
+  state.points = GENERATORS[state.dataset](state.noise);
+}
+
+/* ================= board rendering ================= */
+const board = $('board'), bctx = board.getContext('2d');
+const GRID = 72;
+const field = document.createElement('canvas');
+field.width = GRID; field.height = GRID;
+const fctx = field.getContext('2d');
+
+let colA = [0, 0, 0], colB = [0, 0, 0];
+function refreshThemeColors() {
+  colA = hexToRgb(cssColor('--class-a'));
+  colB = hexToRgb(cssColor('--class-b'));
+}
+
+function drawField() {
+  const img = fctx.createImageData(GRID, GRID);
+  const d = img.data;
+  let k = 0;
+  for (let gy = 0; gy < GRID; gy++) {
+    const y = DOMAIN - (gy + 0.5) / GRID * 2 * DOMAIN;
+    for (let gx = 0; gx < GRID; gx++) {
+      const x = -DOMAIN + (gx + 0.5) / GRID * 2 * DOMAIN;
+      const t = state.net.predict(x, y) * 2 - 1;      // −1 = class A … +1 = class B
+      const c = t > 0 ? colB : colA;
+      d[k++] = c[0]; d[k++] = c[1]; d[k++] = c[2];
+      d[k++] = Math.round(Math.min(1, Math.abs(t)) * 96);
+    }
+  }
+  fctx.putImageData(img, 0, 0);
+}
+
+function drawBoard() {
+  const w = board.width, h = board.height, dpr = window.devicePixelRatio || 1;
+  const surface = cssColor('--surface'), grid = cssColor('--grid'), base = cssColor('--baseline');
+  bctx.clearRect(0, 0, w, h);
+  bctx.fillStyle = surface;
+  bctx.fillRect(0, 0, w, h);
+  bctx.imageSmoothingEnabled = true;
+  bctx.drawImage(field, 0, 0, w, h);
+  // hairline grid + axes
+  bctx.lineWidth = 1;
+  bctx.strokeStyle = grid;
+  for (let v = -4; v <= 4; v += 2) {
+    if (v === 0) continue;
+    const px = (v + DOMAIN) / (2 * DOMAIN) * w, py = (DOMAIN - v) / (2 * DOMAIN) * h;
+    bctx.beginPath(); bctx.moveTo(px, 0); bctx.lineTo(px, h); bctx.stroke();
+    bctx.beginPath(); bctx.moveTo(0, py); bctx.lineTo(w, py); bctx.stroke();
+  }
+  bctx.strokeStyle = base;
+  bctx.beginPath(); bctx.moveTo(w / 2, 0); bctx.lineTo(w / 2, h); bctx.stroke();
+  bctx.beginPath(); bctx.moveTo(0, h / 2); bctx.lineTo(w, h / 2); bctx.stroke();
+  // points: class fill + 2px surface ring so overlapping marks stay separable
+  const r = 4.5 * dpr;
+  for (const p of state.points) {
+    const px = (p.x + DOMAIN) / (2 * DOMAIN) * w, py = (DOMAIN - p.y) / (2 * DOMAIN) * h;
+    if (px < -r || px > w + r || py < -r || py > h + r) continue;
+    bctx.beginPath();
+    bctx.arc(px, py, r, 0, 2 * Math.PI);
+    bctx.fillStyle = p.label === 0 ? cssColor('--class-a') : cssColor('--class-b');
+    bctx.fill();
+    bctx.lineWidth = 2 * dpr;
+    bctx.strokeStyle = surface;
+    bctx.stroke();
+  }
+}
+
+/* ================= loss chart ================= */
+const chart = $('losschart'), cctx = chart.getContext('2d');
+const tip = $('losstip');
+let hoverIdx = -1;
+
+function drawLossChart() {
+  const w = chart.width, h = chart.height, dpr = window.devicePixelRatio || 1;
+  cctx.clearRect(0, 0, w, h);
+  cctx.fillStyle = cssColor('--surface');
+  cctx.fillRect(0, 0, w, h);
+  const H = state.history;
+  cctx.strokeStyle = cssColor('--grid');
+  cctx.lineWidth = 1;
+  for (const f of [0.25, 0.5, 0.75]) {
+    cctx.beginPath(); cctx.moveTo(0, h * f); cctx.lineTo(w, h * f); cctx.stroke();
+  }
+  if (H.length < 2) return;
+  const maxLoss = Math.max(...H.map(p => p.loss), 1e-6);
+  const pad = 6 * dpr;
+  const X = i => pad + i / (H.length - 1) * (w - 2 * pad);
+  const Y = v => h - pad - (v / maxLoss) * (h - 2 * pad);
+  const line = cssColor('--class-a');
+  // area fill under the curve
+  cctx.beginPath();
+  cctx.moveTo(X(0), Y(H[0].loss));
+  for (let i = 1; i < H.length; i++) cctx.lineTo(X(i), Y(H[i].loss));
+  cctx.lineTo(X(H.length - 1), h - pad); cctx.lineTo(X(0), h - pad); cctx.closePath();
+  cctx.globalAlpha = 0.12; cctx.fillStyle = line; cctx.fill(); cctx.globalAlpha = 1;
+  cctx.beginPath();
+  cctx.moveTo(X(0), Y(H[0].loss));
+  for (let i = 1; i < H.length; i++) cctx.lineTo(X(i), Y(H[i].loss));
+  cctx.lineWidth = 2 * dpr; cctx.strokeStyle = line; cctx.stroke();
+  // emphasized endpoint (or hovered sample)
+  const i = hoverIdx >= 0 && hoverIdx < H.length ? hoverIdx : H.length - 1;
+  cctx.beginPath();
+  cctx.arc(X(i), Y(H[i].loss), 4 * dpr, 0, 2 * Math.PI);
+  cctx.fillStyle = line; cctx.fill();
+  cctx.lineWidth = 2 * dpr; cctx.strokeStyle = cssColor('--surface'); cctx.stroke();
+  if (hoverIdx >= 0) {
+    cctx.strokeStyle = cssColor('--baseline');
+    cctx.lineWidth = 1;
+    cctx.beginPath(); cctx.moveTo(X(i), 0); cctx.lineTo(X(i), h); cctx.stroke();
+  }
+}
+chart.addEventListener('mousemove', e => {
+  const H = state.history;
+  if (H.length < 2) return;
+  const rect = chart.getBoundingClientRect();
+  const fx = (e.clientX - rect.left) / rect.width;
+  hoverIdx = Math.max(0, Math.min(H.length - 1, Math.round(fx * (H.length - 1))));
+  const p = H[hoverIdx];
+  tip.style.display = 'block';
+  tip.style.left = (e.clientX - rect.left) + 'px';
+  tip.style.top = (e.clientY - rect.top) + 'px';
+  tip.textContent = `epoch ${p.epoch} · loss ${p.loss.toFixed(4)}`;
+  drawLossChart();
+});
+chart.addEventListener('mouseleave', () => {
+  hoverIdx = -1; tip.style.display = 'none'; drawLossChart();
+});
+
+/* ================= network diagram ================= */
+const viz = $('netviz'), vctx = viz.getContext('2d');
+function drawNet() {
+  const w = viz.width, h = viz.height, dpr = window.devicePixelRatio || 1;
+  vctx.clearRect(0, 0, w, h);
+  vctx.fillStyle = cssColor('--surface');
+  vctx.fillRect(0, 0, w, h);
+  const net = state.net, sizes = net.sizes, L = sizes.length;
+  const padX = 22 * dpr, padY = 14 * dpr;
+  const colX = l => padX + l / (L - 1) * (w - 2 * padX);
+  const nodeY = (l, j) => {
+    const n = sizes[l];
+    return n === 1 ? h / 2 : padY + j / (n - 1) * (h - 2 * padY);
+  };
+  const a = cssColor('--class-a'), b = cssColor('--class-b');
+  let wmax = 1e-6;
+  for (const layer of net.W) for (const row of layer) for (const v of row) wmax = Math.max(wmax, Math.abs(v));
+  for (let l = 0; l < L - 1; l++)
+    for (let j = 0; j < sizes[l + 1]; j++)
+      for (let i = 0; i < sizes[l]; i++) {
+        const v = net.W[l][j][i], m = Math.abs(v) / wmax;
+        if (m < 0.04) continue;
+        vctx.strokeStyle = v >= 0 ? a : b;
+        vctx.globalAlpha = 0.15 + 0.6 * m;
+        vctx.lineWidth = Math.max(0.6, 3 * m) * dpr;
+        vctx.beginPath();
+        vctx.moveTo(colX(l), nodeY(l, i));
+        vctx.lineTo(colX(l + 1), nodeY(l + 1, j));
+        vctx.stroke();
+      }
+  vctx.globalAlpha = 1;
+  for (let l = 0; l < L; l++)
+    for (let j = 0; j < sizes[l]; j++) {
+      vctx.beginPath();
+      vctx.arc(colX(l), nodeY(l, j), 4.5 * dpr, 0, 2 * Math.PI);
+      vctx.fillStyle = cssColor('--ink-2');
+      vctx.fill();
+      vctx.lineWidth = 2 * dpr;
+      vctx.strokeStyle = cssColor('--surface');
+      vctx.stroke();
+    }
+}
+
+/* ================= stats ================= */
+function refreshStats() {
+  const { loss, acc } = state.net.evaluate(state.points);
+  $('s-epoch').textContent = state.epoch;
+  $('s-loss').textContent = Number.isNaN(loss) ? '—' : loss.toFixed(4);
+  const el = $('s-acc');
+  el.textContent = Number.isNaN(acc) ? '—' : (acc * 100).toFixed(1) + '%';
+  el.classList.toggle('good', acc >= 0.97);
+  if (!Number.isNaN(loss) && state.epoch % state.historyStride === 0) {
+    state.history.push({ epoch: state.epoch, loss });
+    if (state.history.length > 360) {          // decimate: keep the chart light forever
+      state.history = state.history.filter((_, i) => i % 2 === 0);
+      state.historyStride *= 2;
+    }
+  }
+}
+
+/* ================= training loop ================= */
+const BATCH = 16, EPOCHS_PER_FRAME = 4;
+function trainEpoch() {
+  const pts = state.points;
+  if (!pts.length) return;
+  const idx = pts.map((_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [idx[i], idx[j]] = [idx[j], idx[i]];
+  }
+  const lr = parseFloat($('lr').value);
+  for (let s = 0; s < idx.length; s += BATCH)
+    state.net.trainBatch(idx.slice(s, s + BATCH).map(i => pts[i]), lr);
+  state.epoch++;
+}
+function frame() {
+  if (state.running) {
+    for (let e = 0; e < EPOCHS_PER_FRAME; e++) trainEpoch();
+    refreshStats();
+    drawField(); drawBoard(); drawLossChart(); drawNet();
+    requestAnimationFrame(frame);
+  }
+}
+function redrawAll() {
+  refreshThemeColors();
+  drawField(); drawBoard(); drawLossChart(); drawNet();
+  refreshStatsDisplayOnly();
+}
+function refreshStatsDisplayOnly() {
+  const { loss, acc } = state.net.evaluate(state.points);
+  $('s-epoch').textContent = state.epoch;
+  $('s-loss').textContent = Number.isNaN(loss) ? '—' : loss.toFixed(4);
+  const el = $('s-acc');
+  el.textContent = Number.isNaN(acc) ? '—' : (acc * 100).toFixed(1) + '%';
+  el.classList.toggle('good', acc >= 0.97);
+}
+
+/* ================= controls ================= */
+function setRunning(on) {
+  state.running = on;
+  $('train').textContent = on ? 'Pause' : 'Train';
+  $('train').classList.toggle('primary', true);
+  if (on) requestAnimationFrame(frame);
+}
+$('train').addEventListener('click', () => setRunning(!state.running));
+$('step').addEventListener('click', () => {
+  setRunning(false);
+  trainEpoch(); refreshStats(); redrawAll();
+});
+$('reset').addEventListener('click', () => {
+  setRunning(false);
+  rebuildNet(); redrawAll();
+});
+
+const datasetsBox = $('datasets');
+for (const name of Object.keys(GENERATORS)) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'small' + (name === state.dataset ? ' on' : '');
+  btn.textContent = name;
+  btn.addEventListener('click', () => {
+    state.dataset = name;
+    for (const el of datasetsBox.children) el.classList.toggle('on', el === btn);
+    setRunning(false);
+    regenData(); rebuildNet(); redrawAll();
+  });
+  datasetsBox.appendChild(btn);
+}
+
+$('noise').addEventListener('input', e => {
+  state.noise = parseFloat(e.target.value);
+  $('noiseval').textContent = state.noise.toFixed(1);
+  if (state.dataset !== 'Draw') { regenData(); rebuildNet(); redrawAll(); }
+});
+
+$('paintA').addEventListener('click', () => setPaint(0));
+$('paintB').addEventListener('click', () => setPaint(1));
+function setPaint(c) {
+  state.paintClass = c;
+  $('paintA').classList.toggle('on', c === 0);
+  $('paintB').classList.toggle('on', c === 1);
+}
+
+board.addEventListener('pointerdown', e => {
+  const rect = board.getBoundingClientRect();
+  const x = ((e.clientX - rect.left) / rect.width) * 2 * DOMAIN - DOMAIN;
+  const y = DOMAIN - ((e.clientY - rect.top) / rect.height) * 2 * DOMAIN;
+  state.points.push({ x, y, label: state.paintClass });
+  drawBoard(); refreshStatsDisplayOnly();
+});
+
+const MAX_LAYERS = 4, MAX_NEURONS = 12;
+function renderArch() {
+  const box = $('archlist');
+  box.innerHTML = '';
+  state.hidden.forEach((n, li) => {
+    const row = document.createElement('div');
+    row.className = 'arch-row';
+    const label = document.createElement('span');
+    label.className = 'arch-note';
+    label.textContent = 'Layer ' + (li + 1);
+    const minus = document.createElement('button');
+    minus.type = 'button'; minus.className = 'small'; minus.textContent = '−';
+    minus.setAttribute('aria-label', 'Fewer neurons in layer ' + (li + 1));
+    const count = document.createElement('span');
+    count.className = 'n'; count.textContent = n;
+    const plus = document.createElement('button');
+    plus.type = 'button'; plus.className = 'small'; plus.textContent = '+';
+    plus.setAttribute('aria-label', 'More neurons in layer ' + (li + 1));
+    minus.addEventListener('click', () => changeNeurons(li, -1));
+    plus.addEventListener('click', () => changeNeurons(li, +1));
+    row.append(label, minus, count, plus);
+    box.appendChild(row);
+  });
+  const params = state.net ? state.net.W.reduce((s, layer, l) =>
+    s + layer.length * layer[0].length + state.net.b[l].length, 0) : 0;
+  $('archnote').textContent = `2 → ${state.hidden.join(' → ')} → 1 · ${params} parameters`;
+}
+function changeNeurons(li, d) {
+  state.hidden[li] = Math.max(1, Math.min(MAX_NEURONS, state.hidden[li] + d));
+  archChanged();
+}
+$('addlayer').addEventListener('click', () => {
+  if (state.hidden.length < MAX_LAYERS) { state.hidden.push(6); archChanged(); }
+});
+$('droplayer').addEventListener('click', () => {
+  if (state.hidden.length > 1) { state.hidden.pop(); archChanged(); }
+});
+function archChanged() {
+  setRunning(false);
+  rebuildNet(); renderArch(); redrawAll();
+}
+$('act').addEventListener('change', e => {
+  state.actName = e.target.value;
+  archChanged();
+});
+
+/* ================= sizing & theme ================= */
+function sizeCanvas(c) {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = c.getBoundingClientRect();
+  const w = Math.max(1, Math.round(rect.width * dpr));
+  const h = Math.max(1, Math.round(rect.height * dpr));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+}
+function sizeAll() {
+  sizeCanvas(board); sizeCanvas(chart); sizeCanvas(viz);
+  redrawAll();
+}
+const ro = new ResizeObserver(() => sizeAll());
+ro.observe(board); ro.observe(chart); ro.observe(viz);
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+/* ================= boot ================= */
+regenData();
+rebuildNet();
+renderArch();
+sizeAll();
+setRunning(true);
+</script>
+</body>
+</html>
