@@ -30,7 +30,13 @@ Built by Claude (Fable 5) as a single-shot demo.
 
 ## 3D GPU
 
-`gpu3d.html` — an interactive 3D graphics card built with Three.js: spinning fans, heatsink fins,
-copper heat pipes, PCB with die/VRAM/VRMs, PCIe fingers, IO bracket, backplate and an RGB bar.
-Controls for fan speed, RGB color / rainbow mode, auto-rotate and an exploded view.
+`gpu3d.html` — a detailed, interactive 3D graphics card (fictional "FABLE X1") built with Three.js:
+
+- Swept, twisted ring-fan blades, 7 bent copper heat pipes, 156-fin stack, vapour chamber, thermal pads
+- Procedural PCB (traces, vias, silkscreen), GPU die, 12 × GDDR7, 16-phase VRM, ~700 SMD parts,
+  16-pin power connector, PCIe gold fingers, hex-vent I/O bracket, backplate with flow-through cut-out
+- Exploded-view slider, X-ray, wireframe, airflow particles, part labels, camera presets
+- Click any part for details; live simulated telemetry (load → temperature, auto fan curve with 0 dB mode,
+  power, clock, throttling); ARGB colours, rainbow and breathing modes; bloom glow
+
 Open it in a browser (needs internet to load Three.js from unpkg).
