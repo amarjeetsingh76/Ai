@@ -27,3 +27,10 @@ Open `index.html` in any browser. That's it.
 3. Press **Train** and watch the boundary curl itself around the arms.
 
 Built by Claude (Fable 5) as a single-shot demo.
+
+## 3D GPU
+
+`gpu3d.html` — an interactive 3D graphics card built with Three.js: spinning fans, heatsink fins,
+copper heat pipes, PCB with die/VRAM/VRMs, PCIe fingers, IO bracket, backplate and an RGB bar.
+Controls for fan speed, RGB color / rainbow mode, auto-rotate and an exploded view.
+Open it in a browser (needs internet to load Three.js from unpkg).

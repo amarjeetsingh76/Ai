@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D GPU — interactive graphics card</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c10; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #e8e8e8; }
+  canvas { display: block; }
+  #panel {
+    position: fixed; top: 16px; left: 16px; width: 240px; padding: 14px 16px;
+    background: rgba(20,22,28,0.82); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px; backdrop-filter: blur(8px); font-size: 13px;
+  }
+  #panel h1 { font-size: 15px; margin: 0 0 2px; letter-spacing: .3px; }
+  #panel p  { margin: 0 0 12px; color: #9a9ca3; font-size: 12px; }
+  label { display: block; margin: 10px 0 4px; color: #c3c5cc; }
+  input[type=range] { width: 100%; }
+  .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  button {
+    flex: 1; padding: 7px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12);
+    background: #23262e; color: #e8e8e8; cursor: pointer; font-size: 12px;
+  }
+  button:hover { background: #2d313b; }
+  button.on { background: #2a78d6; border-color: #2a78d6; }
+  .swatches { display: flex; gap: 6px; }
+  .sw { width: 22px; height: 22px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
+  .sw.on { border-color: #fff; }
+  #hint { position: fixed; bottom: 14px; width: 100%; text-align: center; color: #6c6f78; font-size: 12px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>3D Graphics Card</h1>
+  <p>Drag to rotate · scroll to zoom</p>
+
+  <label>Fan speed <span id="fsv">60%</span></label>
+  <input id="fan" type="range" min="0" max="100" value="60">
+
+  <label>RGB color</label>
+  <div class="swatches" id="sw"></div>
+
+  <div class="row">
+    <button id="explode">Exploded view</button>
+    <button id="spin" class="on">Auto‑rotate</button>
+  </div>
+  <div class="row">
+    <button id="rainbow">Rainbow RGB</button>
+  </div>
+</div>
+<div id="hint">Three fans · heatsink fins · copper heat pipes · PCIe x16 · backplate</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0c10);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(22, 12, 26);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.8;
+controls.minDistance = 12; controls.maxDistance = 70;
+
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.position.set(15, 25, 15); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25 });
+scene.add(key, new THREE.AmbientLight(0xffffff, 0.25));
+const rim = new THREE.DirectionalLight(0x6fa8ff, 1.2); rim.position.set(-20, 8, -15); scene.add(rim);
+
+// floor
+const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64),
+  new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.9 }));
+floor.rotation.x = -Math.PI / 2; floor.position.y = -4.2; floor.receiveShadow = true;
+scene.add(floor);
+
+// ---------- materials ----------
+const M = {
+  shroud:   new THREE.MeshStandardMaterial({ color: 0x1c1e23, metalness: 0.6, roughness: 0.35 }),
+  shroudAc: new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 1.0, roughness: 0.25 }),
+  pcb:      new THREE.MeshStandardMaterial({ color: 0x0d2a1a, metalness: 0.2, roughness: 0.6 }),
+  gold:     new THREE.MeshStandardMaterial({ color: 0xd4a843, metalness: 1.0, roughness: 0.25 }),
+  fin:      new THREE.MeshStandardMaterial({ color: 0xc9ccd1, metalness: 1.0, roughness: 0.3 }),
+  copper:   new THREE.MeshStandardMaterial({ color: 0xc46a3a, metalness: 1.0, roughness: 0.25 }),
+  blade:    new THREE.MeshStandardMaterial({ color: 0x15161a, metalness: 0.1, roughness: 0.5, side: THREE.DoubleSide }),
+  hub:      new THREE.MeshStandardMaterial({ color: 0x0e0f12, metalness: 0.5, roughness: 0.4 }),
+  back:     new THREE.MeshStandardMaterial({ color: 0x24272d, metalness: 0.9, roughness: 0.35 }),
+  bracket:  new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 1.0, roughness: 0.3 }),
+  port:     new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.8 }),
+  chip:     new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.3, roughness: 0.5 }),
+  rgb:      new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x00e5ff, emissiveIntensity: 2.5 }),
+};
+
+const box = (w, h, d, mat, x = 0, y = 0, z = 0) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m;
+};
+
+// Card axes: length along X (30), height along Y, width along Z (12).
+const L = 30, W = 12;
+const gpu = new THREE.Group(); scene.add(gpu);
+const parts = {}; // groups that move in exploded view
+const addPart = (name, baseY) => { const g = new THREE.Group(); g.position.y = baseY; g.userData.baseY = baseY; gpu.add(g); parts[name] = g; return g; };
+
+// ---------- backplate ----------
+const backplate = addPart('backplate', -2.2);
+backplate.add(box(L, 0.25, W, M.back));
+for (let i = 0; i < 6; i++) backplate.add(box(0.15, 0.05, W * 0.7, M.shroudAc, -10 + i * 4, -0.15, 0));
+
+// ---------- PCB with GPU die, VRAM, VRMs, PCIe fingers ----------
+const pcb = addPart('pcb', -1.8);
+pcb.add(box(L - 1, 0.18, W - 1, M.pcb));
+pcb.add(box(5, 0.25, 5, M.chip, -2, 0.2, 0));                 // substrate
+pcb.add(box(3, 0.2, 3, M.shroudAc, -2, 0.4, 0));             // die / IHS
+for (let i = 0; i < 4; i++) {                                 // GDDR modules around die
+  pcb.add(box(1.4, 0.18, 1.0, M.chip, -6 + i * 2.6 - 0.9, 0.18, 3.6));
+  pcb.add(box(1.4, 0.18, 1.0, M.chip, -6 + i * 2.6 - 0.9, 0.18, -3.6));
+}
+for (let i = 0; i < 10; i++) pcb.add(box(0.7, 0.45, 0.7, M.chip, 3 + (i % 5) * 1.2, 0.3, i < 5 ? 3 : -3)); // VRM chokes
+// PCIe x16 gold fingers on the bottom edge (-Z side)
+const fingers = new THREE.Group();
+fingers.add(box(16, 0.18, 1.6, M.pcb, -3, 0, -W / 2 - 0.3));
+for (let i = 0; i < 40; i++) fingers.add(box(0.22, 0.2, 1.1, M.gold, -10.5 + i * 0.38 + (i > 6 ? 0.5 : 0), 0, -W / 2 - 0.45));
+pcb.add(fingers);
+// 16-pin power connector on top edge (+Z)
+pcb.add(box(2.2, 1.0, 1.0, M.port, 8, 0.6, W / 2 - 1.1));
+
+// ---------- heatsink: fins + copper heat pipes ----------
+const heatsink = addPart('heatsink', 0.3);
+heatsink.add(box(L - 2, 0.3, W - 1.6, M.copper, 0, -1.4, 0)); // base plate
+const finCount = 70;
+for (let i = 0; i < finCount; i++) {
+  const x = -L / 2 + 1.5 + i * ((L - 3) / (finCount - 1));
+  heatsink.add(box(0.06, 2.6, W - 1.8, M.fin, x, 0, 0));
+}
+for (let p = 0; p < 5; p++) {                                  // heat pipes running along length
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, L - 3, 16), M.copper);
+  pipe.rotation.z = Math.PI / 2; pipe.position.set(0, -0.4 + (p % 2) * 0.9, -3.6 + p * 1.8);
+  pipe.castShadow = true; heatsink.add(pipe);
+}
+
+// ---------- shroud ----------
+const shroud = addPart('shroud', 1.9);
+const shape = new THREE.Shape();                               // top plate with 3 fan holes
+shape.moveTo(-L / 2, -W / 2); shape.lineTo(L / 2, -W / 2); shape.lineTo(L / 2, W / 2); shape.lineTo(-L / 2, W / 2); shape.closePath();
+const fanX = [-9.4, 0, 9.4], fanR = 4.4;
+for (const fx of fanX) { const h = new THREE.Path(); h.absarc(fx, 0, fanR, 0, Math.PI * 2, true); shape.holes.push(h); }
+const top = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.35, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 3, curveSegments: 64 }), M.shroud);
+top.rotation.x = -Math.PI / 2; top.position.y = 0.2; top.castShadow = true; shroud.add(top);
+// side walls
+shroud.add(box(L, 1.6, 0.3, M.shroud, 0, -0.6, W / 2 - 0.15));
+shroud.add(box(L, 1.6, 0.3, M.shroud, 0, -0.6, -W / 2 + 0.15));
+shroud.add(box(0.3, 1.6, W, M.shroud, L / 2 - 0.15, -0.6, 0));
+// metal accent rings around fans + angular accent stripes
+for (const fx of fanX) {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(fanR + 0.1, 0.12, 12, 64), M.shroudAc);
+  ring.rotation.x = Math.PI / 2; ring.position.set(fx, 0.62, 0); shroud.add(ring);
+}
+for (const s of [-1, 1]) {
+  const a = box(L - 2, 0.06, 0.25, M.shroudAc, 0, 0.62, s * (W / 2 - 0.45)); shroud.add(a);
+}
+// RGB light bar on the top edge (+Z side, visible in a case)
+const rgbBar = box(18, 0.5, 0.12, M.rgb, -3, -0.4, W / 2 + 0.02); rgbBar.castShadow = false;
+shroud.add(rgbBar);
+const rgbLight = new THREE.PointLight(0x00e5ff, 8, 14); rgbLight.position.set(-3, -0.4, W / 2 + 1.5); shroud.add(rgbLight);
+// logo text via canvas texture
+{
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64;
+  const g = c.getContext('2d'); g.fillStyle = '#ddd'; g.font = 'bold 44px system-ui, sans-serif';
+  g.textBaseline = 'middle'; g.fillText('FABLE  GPU  X1', 8, 34);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(8, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  label.position.set(5, -0.4, W / 2 + 0.03); shroud.add(label);
+}
+
+// ---------- fans ----------
+const fans = [];
+function makeFan() {
+  const fan = new THREE.Group();
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.5, 40), M.hub); fan.add(hub);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.05, 40), M.shroudAc); cap.position.y = 0.27; fan.add(cap);
+  const bladeShape = new THREE.Shape();
+  bladeShape.moveTo(1.1, -0.35);
+  bladeShape.quadraticCurveTo(2.8, -1.1, 4.15, -0.3);
+  bladeShape.quadraticCurveTo(3.7, 0.9, 1.1, 0.45);
+  bladeShape.closePath();
+  const bg = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.06, bevelEnabled: false, curveSegments: 16 });
+  for (let i = 0; i < 11; i++) {
+    const b = new THREE.Mesh(bg, M.blade);
+    const pivot = new THREE.Group(); pivot.rotation.y = (i / 11) * Math.PI * 2;
+    b.rotation.x = -Math.PI / 2 + 0.35; // pitch
+    pivot.add(b); fan.add(pivot); b.castShadow = true;
+  }
+  const outer = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.08, 8, 64), M.blade); outer.rotation.x = Math.PI / 2; fan.add(outer);
+  return fan;
+}
+fanX.forEach((fx, i) => {
+  const f = makeFan(); f.position.set(fx, 0.1, 0); f.userData.dir = i === 1 ? -1 : 1; // middle spins opposite
+  shroud.add(f); fans.push(f);
+});
+
+// ---------- IO bracket ----------
+const io = new THREE.Group(); io.position.set(-L / 2 - 0.15, -0.4, 0); gpu.add(io);
+io.add(box(0.15, 5.5, W + 1.4, M.bracket));
+for (let i = 0; i < 4; i++) io.add(box(0.2, 0.7, 1.6, M.port, -0.05, -1.2, -4 + i * 2.2)); // 3x DP + HDMI
+for (let i = 0; i < 12; i++) io.add(box(0.2, 0.18, 0.6, M.port, -0.05, 0.8 + (i % 3) * 0.45, -3 + Math.floor(i / 3) * 1.8)); // vents
+
+gpu.rotation.y = 0;
+
+// ---------- UI ----------
+let fanSpeed = 0.6, exploded = false, explodeT = 0, rainbow = false;
+const $ = id => document.getElementById(id);
+$('fan').oninput = e => { fanSpeed = e.target.value / 100; $('fsv').textContent = e.target.value + '%'; };
+$('explode').onclick = e => { exploded = !exploded; e.target.classList.toggle('on', exploded); };
+$('spin').onclick = e => { controls.autoRotate = !controls.autoRotate; e.target.classList.toggle('on', controls.autoRotate); };
+$('rainbow').onclick = e => { rainbow = !rainbow; e.target.classList.toggle('on', rainbow); };
+const colors = ['#00e5ff', '#76b900', '#ff2d55', '#a855f7', '#ffb020', '#ffffff'];
+function setRGB(hex) { M.rgb.emissive.set(hex); rgbLight.color.set(hex); }
+colors.forEach((c, i) => {
+  const s = document.createElement('div'); s.className = 'sw' + (i === 0 ? ' on' : ''); s.style.background = c;
+  s.onclick = () => { rainbow = false; $('rainbow').classList.remove('on');
+    document.querySelectorAll('.sw').forEach(x => x.classList.remove('on')); s.classList.add('on'); setRGB(c); };
+  $('sw').appendChild(s);
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+});
+
+// ---------- loop ----------
+const explodeOffset = { backplate: -2.5, pcb: -0.8, heatsink: 1.8, shroud: 5.5 };
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  fans.forEach(f => f.rotation.y += f.userData.dir * fanSpeed * 30 * dt);
+  explodeT += ((exploded ? 1 : 0) - explodeT) * Math.min(1, dt * 5);
+  for (const k in parts) parts[k].position.y = parts[k].userData.baseY + explodeOffset[k] * explodeT;
+  if (rainbow) setRGB(new THREE.Color().setHSL((t * 0.15) % 1, 1, 0.5));
+  M.rgb.emissiveIntensity = 2 + Math.sin(t * 2) * 0.6;
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
